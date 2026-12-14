@@ -29,8 +29,8 @@ POST https://app.coinom.com/api/v1/request
 | callbackUrl | string | ✅ | HTTPS or HTTP URL that Coinom will notify after payment. |
 | returnUrl | string | Optional | URL where the customer will be redirected after payment. |
 | description | string | Optional | Payment description shown in your dashboard. |
-| mobile | string | Optional | Customer mobile number. |
 | external_order_id | string | Optional | Your internal order or invoice reference. This value is stored with the payment and returned by the Verify Payment endpoint. |
+| mobile | string | Optional | Customer mobile number. |
 
 ---
 
@@ -41,8 +41,8 @@ POST https://app.coinom.com/api/v1/request
     "merchant": "coinom_xxxxxxxxxxxxxxxxx",
     "amount": 99.99,
     "description": "Premium Plan",
-    "mobile": "+12025550123",
     "external_order_id": "ORDER-12345",
+    "mobile": "+12025550123",
     "callbackUrl": "https://example.com/payment/callback",
     "returnUrl": "https://example.com/payment/success"
 }
@@ -136,13 +136,6 @@ https://example.com/payment/callback
 
 ---
 
-### mobile
-
-- Optional
-- Maximum length: **50 characters**
-
----
-
 ### external_order_id
 
 - Optional
@@ -155,6 +148,13 @@ Example:
 ```text
 ORDER-12345
 ```
+
+---
+
+### mobile
+
+- Optional
+- Maximum length: **50 characters**
 
 ---
 
