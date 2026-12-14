@@ -30,6 +30,7 @@ POST https://app.coinom.com/api/v1/request
 | returnUrl | string | Optional | URL where the customer will be redirected after payment. |
 | description | string | Optional | Payment description shown in your dashboard. |
 | mobile | string | Optional | Customer mobile number. |
+| external_order_id | string | Optional | Your internal order or invoice reference. This value is stored with the payment and returned by the Verify Payment endpoint. |
 
 ---
 
@@ -41,6 +42,7 @@ POST https://app.coinom.com/api/v1/request
     "amount": 99.99,
     "description": "Premium Plan",
     "mobile": "+12025550123",
+    "external_order_id": "ORDER-12345",
     "callbackUrl": "https://example.com/payment/callback",
     "returnUrl": "https://example.com/payment/success"
 }
@@ -74,7 +76,7 @@ After creating the payment, redirect the customer to:
 https://app.coinom.com/pay/{trackId}
 ```
 
-Example
+Example:
 
 ```text
 https://app.coinom.com/pay/9D7F1A5D
@@ -97,7 +99,7 @@ https://app.coinom.com/pay/9D7F1A5D
 - Numeric
 - Must be greater than `0`
 
-Example
+Example:
 
 ```json
 99.99
@@ -111,7 +113,7 @@ Example
 - Valid URL
 - Maximum length: **512 characters**
 
-Example
+Example:
 
 ```text
 https://example.com/payment/callback
@@ -138,6 +140,21 @@ https://example.com/payment/callback
 
 - Optional
 - Maximum length: **50 characters**
+
+---
+
+### external_order_id
+
+- Optional
+- String
+- Used to associate a Coinom payment with an order or invoice in your system.
+- Stored with the payment and returned by the Verify Payment endpoint.
+
+Example:
+
+```text
+ORDER-12345
+```
 
 ---
 
@@ -182,7 +199,7 @@ https://example.com/payment/callback
 ```json
 {
     "result": 106,
-    "message": "Callback URL is missing or invalid"
+    "message": "Invalid callback URL"
 }
 ```
 
@@ -235,6 +252,10 @@ https://example.com/payment/callback
 ## Next Step
 
 Once the customer completes the payment, verify it using the **Verify Payment** endpoint before delivering the product or service.
+
+If you provided an `external_order_id` when creating the payment, the Verify Payment response will include the same value.
+
+Always compare the returned `external_order_id` with your original order or invoice reference before marking an order as paid. This helps ensure that the verified payment belongs to the correct order in your system.
 
 <Card title="Verify Payment" icon="shield-check" href="/api/verify-payment">
   Verify completed payments →
