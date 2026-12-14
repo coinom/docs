@@ -9,7 +9,7 @@ The integration flow is identical to a website or mobile application. Your bot c
 <Info>
   Telegram bots do not process cryptocurrency payments directly.
 
-  Coinom securely hosts the payment page and processes the payment. Your bot is responsible only for creating the payment, sending the payment link, and verifying the payment after completion.
+  Coinom securely hosts the payment page and processes the payment. Your bot is responsible for creating the payment, sending the payment link, verifying the payment, and delivering the purchased product or service after successful verification.
 </Info>
 
 ---
@@ -22,11 +22,23 @@ Telegram User
       ▼
 Telegram Bot
       │
+      │ Create Internal Order
+      ▼
+Your Application Database
+      │
+      │ Store chat_id and Order ID
+      ▼
+Telegram Bot
+      │
       │ Create Payment
       ▼
 Coinom Merchant API
       │
       │ Returns trackId
+      ▼
+Your Application Database
+      │
+      │ Store trackId
       ▼
 Telegram Bot
       │
@@ -44,6 +56,10 @@ Your Server
       │
       │ Verify Payment
       ▼
+Your Application Database
+      │
+      │ Match Order and chat_id
+      ▼
 Deliver Product
       │
       ▼
@@ -52,27 +68,39 @@ Notify Telegram User
 
 ---
 
-## Step 1 — Create a Payment
+## Step 1 — Create an Order and Payment
 
-Create a payment using the standard **Create Payment** endpoint.
+Before creating a payment, generate an internal order ID for the customer's purchase.
+
+Store the following information in your application's own database:
+
+- Your internal order ID.
+- The Telegram user's `chat_id`.
+- The order amount.
+- The order status.
+
+Next, create a payment using the standard **Create Payment** endpoint.
 
 ```http
 POST /api/v1/request
 ```
 
-Example request
+Example request:
 
 ```json
 {
     "merchant": "coinom_xxxxxxxxx",
     "amount": 25.50,
     "description": "Premium Subscription",
+    "external_order_id": "TG-ORDER-12345",
     "callbackUrl": "https://yourbot.com/coinom/callback",
     "returnUrl": "https://yourbot.com/payment-complete"
 }
 ```
 
-Successful response
+The `external_order_id` is your internal order reference. We recommend providing it when creating payments so you can associate each Coinom payment with the correct order in your system.
+
+Successful response:
 
 ```json
 {
@@ -82,7 +110,21 @@ Successful response
 }
 ```
 
-The returned `trackId` uniquely identifies the payment and is required for the next steps.
+After receiving the successful response, store the returned `trackId` in your database and associate it with the corresponding order.
+
+Your application should maintain the association between:
+
+- `external_order_id`
+- `trackId`
+- Telegram `chat_id`
+
+<Info>
+  Coinom does not store or return Telegram `chat_id` values.
+
+  Your Telegram bot application is responsible for storing the `chat_id` in its own database or persistent storage, associated with the corresponding order and payment.
+
+  Coinom only stores the `external_order_id` provided when creating the payment and returns it through the Verify Payment endpoint.
+</Info>
 
 ---
 
@@ -94,7 +136,7 @@ Generate the Coinom checkout URL using the returned `trackId`.
 https://app.coinom.com/pay/{trackId}
 ```
 
-Example
+Example:
 
 ```text
 https://app.coinom.com/pay/ABCD123456
@@ -102,7 +144,7 @@ https://app.coinom.com/pay/ABCD123456
 
 Send this URL to the customer using an Inline Keyboard button or any clickable Telegram message.
 
-Example
+Example message:
 
 > 💳 Complete your payment by clicking the button below.
 
@@ -114,31 +156,35 @@ Example
 
 When the customer completes the payment, Coinom sends an HTTP POST request to your `callbackUrl`.
 
-Example
+Example:
 
 ```http
 POST https://yourbot.com/coinom/callback
 ```
 
-Your callback endpoint should immediately verify the payment using the **Verify Payment** endpoint.
+Your callback endpoint should use the payment notification to identify the corresponding pending order and initiate server-side payment verification.
+
+Use the `trackId` stored in your application's database when calling the Verify Payment endpoint.
 
 <Warning>
   Never assume a payment is successful simply because the customer returned to your bot.
 
-  Always verify the payment from your server.
+  A callback notification alone is not sufficient proof of payment.
+
+  Always verify the payment directly with Coinom from your server before delivering any product or service.
 </Warning>
 
 ---
 
 ## Step 4 — Verify the Payment
 
-Verify the payment using the Verify Payment endpoint.
+Verify the payment using the standard **Verify Payment** endpoint.
 
 ```http
 POST /api/v1/verify
 ```
 
-Example request
+Example request:
 
 ```json
 {
@@ -147,43 +193,58 @@ Example request
 }
 ```
 
-Successful response
+Successful response:
 
 ```json
 {
     "result": 100,
     "amount": 25.50,
-    "refNumber": "CNM-12058"
+    "refNumber": "coinom-12058",
+    "external_order_id": "TG-ORDER-12345"
 }
 ```
 
-A payment is considered successful only when:
+A payment should only be considered successful when:
 
-- `result` equals `100`
-- The returned `amount` matches your original order amount
+- `result` equals `100`.
+- The returned `amount` matches your original order amount.
+- The returned `external_order_id` matches the original order reference stored in your database.
+
+Always compare the returned `external_order_id` with the reference you originally submitted when creating the payment.
+
+Do not rely on an order ID supplied by the customer or an untrusted callback parameter.
 
 ---
 
-## Step 5 — Notify the User
+## Step 5 — Deliver the Product and Notify the User
 
-When creating the payment, store the Telegram `chat_id` together with the generated `trackId`.
+After successful payment verification, use the returned `external_order_id` to locate the corresponding order in your application's database.
 
-After successful payment verification:
+Retrieve the Telegram `chat_id` associated with that order.
 
-1. Find the matching `chat_id`
-2. Deliver the purchased product or service
-3. Send a confirmation message using the Telegram Bot API
+Then:
 
-Example message
+1. Confirm that the payment amount matches the original order amount.
+2. Confirm that the `external_order_id` matches the original order reference.
+3. Check that the order has not already been completed.
+4. Mark the order as paid.
+5. Deliver the purchased product or service.
+6. Send a confirmation message to the stored Telegram `chat_id` using the Telegram Bot API.
+
+Example confirmation message:
 
 ```text
 ✅ Payment received successfully.
 
 Reference Number:
-CNM-12058
+coinom-12058
 
 Thank you for your purchase.
 ```
+
+<Info>
+  The Telegram `chat_id` is retrieved from your own application's database. It is not returned by Coinom and should not be expected in the payment verification response.
+</Info>
 
 ---
 
@@ -211,11 +272,23 @@ Telegram Bot Payments can be used for:
   </Card>
 
   <Card title="Compare the Amount">
-    Always compare the verified amount with your original order amount before completing the purchase.
+    Compare the verified amount with your original order amount before completing the purchase.
   </Card>
 
-  <Card title="Store Track IDs">
-    Store the generated `trackId` together with the Telegram `chat_id` or your internal order ID.
+  <Card title="Validate Order References">
+    Use `external_order_id` to associate each payment with the correct internal order and verify that it matches the original reference.
+  </Card>
+
+  <Card title="Store Telegram chat_id">
+    Store the Telegram `chat_id` in your own application database, associated with the corresponding order.
+  </Card>
+
+  <Card title="Store Payment Details">
+    Store the generated `trackId`, `external_order_id`, and order information together.
+  </Card>
+
+  <Card title="Prevent Duplicate Delivery">
+    Ensure that each order is completed only once, even if your callback endpoint receives repeated notifications.
   </Card>
 
   <Card title="Use HTTPS">
@@ -235,14 +308,17 @@ Telegram Bot Payments can be used for:
 
 ## Integration Summary
 
-1. Create a payment.
-2. Receive the `trackId`.
+1. Generate an internal order ID.
+2. Store the Telegram `chat_id` and order information in your own database.
+3. Create a Coinom payment with an `external_order_id`.
+4. Store the returned `trackId` with the corresponding order.
 3. Send the Coinom payment link to the Telegram user.
-4. Wait for the payment callback.
-5. Verify the payment.
-6. Compare the verified amount.
+4. Receive the payment callback.
+5. Verify the payment using the Verify Payment endpoint.
+6. Compare the verified amount and `external_order_id` with your original order.
+9. Retrieve the corresponding Telegram `chat_id` from your own database.
 7. Deliver the purchased product or service.
-8. Notify the user.
+8. Notify the Telegram user.
 
 ---
 
