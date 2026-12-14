@@ -56,7 +56,8 @@ POST https://app.coinom.com/api/v1/verify
 {
     "result": 100,
     "amount": 99.99,
-    "refNumber": "CO-10235"
+    "refNumber": "coinom-10235",
+    "external_order_id": "ORDER-12345"
 }
 ```
 
@@ -65,6 +66,7 @@ POST https://app.coinom.com/api/v1/verify
 | result | API response code. `100` means the payment was successful. |
 | amount | The amount that was paid. |
 | refNumber | Coinom payment reference number. |
+| external_order_id | The external order or invoice reference originally provided when creating the payment. Returns `null` if no external order ID was provided. |
 
 ---
 
@@ -72,19 +74,26 @@ POST https://app.coinom.com/api/v1/verify
 
 A payment should only be considered successful when:
 
-- `result` equals `100`
-- The returned `amount` matches your original payment amount
+- `result` equals `100`.
+- The returned `amount` matches your original payment amount.
+- If you provided an `external_order_id` when creating the payment, the returned value matches your original order or invoice reference.
 
-Example
+Example verification logic:
 
 ```php
-if ($response->result == 100 &&
-    $response->amount == $orderAmount) {
+$paymentVerified =
+    $response->result == 100 &&
+    $amountMatches &&
+    $externalOrderIdMatches;
 
+if ($paymentVerified) {
     // Mark order as paid
-
 }
 ```
+
+Use a decimal-safe comparison for the payment amount, based on your currency's decimal precision.
+
+When using `external_order_id`, compare the returned value against the original reference stored in your system. Do not rely on a value supplied by the customer during the callback.
 
 ---
 
@@ -96,7 +105,8 @@ if ($response->result == 100 &&
 {
     "result": 100,
     "amount": 99.99,
-    "refNumber": "CO-10235"
+    "refNumber": "coinom-10235",
+    "external_order_id": "ORDER-12345"
 }
 ```
 
@@ -166,16 +176,17 @@ The payment exists but has not been finalized.
 # Best Practices
 
 - Verify every payment on your server.
-- Never trust client-side redirects.
-- Compare the returned `amount` with your order amount.
-- Deliver products or services only after a successful verification.
+- Never trust client-side redirects as proof of payment.
+- Compare the returned `amount` with your original payment amount.
+- If you provided an `external_order_id`, verify that it matches your original order or invoice reference.
+- Deliver products or services only after successful payment verification.
 - Store the returned `refNumber` for future reference.
 
 ---
 
 ## Next Step
 
-If verification succeeds, complete the order and provide the purchased product or service to your customer.
+If verification succeeds and all payment details match your original order, complete the order and provide the purchased product or service to your customer.
 
 <Card title="Response Codes" icon="circle-info" href="/api/response-codes">
   View all API response codes →
